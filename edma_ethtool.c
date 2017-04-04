@@ -183,6 +183,7 @@ static int edma_get_settings(struct net_device *netdev,
 {
 	struct edma_adapter *adapter = netdev_priv(netdev);
 
+	mutex_lock(&adapter->poll_mutex);
 	if (!(adapter->poll_required)) {
 		/* If the speed/duplex for this GMAC is forced and we
 		 * are not polling for link state changes, return the
@@ -204,6 +205,7 @@ static int edma_get_settings(struct net_device *netdev,
 			/* non link polled and non
 			 * forced speed/duplex interface
 			 */
+			mutex_unlock(&adapter->poll_mutex);
 			return -EIO;
 		}
 	} else {
@@ -211,8 +213,10 @@ static int edma_get_settings(struct net_device *netdev,
 		uint16_t phyreg;
 
 		if ((adapter->forced_speed != SPEED_UNKNOWN)
-			&& !(adapter->poll_required))
+			&& !(adapter->poll_required)) {
+			mutex_unlock(&adapter->poll_mutex);
 			return -EPERM;
+		}
 
 		phydev = adapter->phydev;
 
@@ -249,6 +253,7 @@ static int edma_get_settings(struct net_device *netdev,
 		if (phyreg & LPA_1000FULL)
 			ecmd->lp_advertising |= ADVERTISED_1000baseT_Full;
 	}
+	mutex_unlock(&adapter->poll_mutex);
 
 	return 0;
 }
@@ -262,9 +267,12 @@ static int edma_set_settings(struct net_device *netdev,
 	struct edma_adapter *adapter = netdev_priv(netdev);
 	struct phy_device *phydev = NULL;
 
+	mutex_lock(&adapter->poll_mutex);
 	if ((adapter->forced_speed != SPEED_UNKNOWN) &&
-	     !adapter->poll_required)
+	     !adapter->poll_required) {
+		mutex_unlock(&adapter->poll_mutex);
 		return -EPERM;
+	}
 
 	phydev = adapter->phydev;
 	phydev->advertising = ecmd->advertising;
@@ -273,6 +281,7 @@ static int edma_set_settings(struct net_device *netdev,
 	phydev->duplex = ecmd->duplex;
 
 	genphy_config_aneg(phydev);
+	mutex_unlock(&adapter->poll_mutex);
 
 	return 0;
 }
