@@ -378,7 +378,12 @@ static void edma_receive_checksum(struct edma_rx_return_desc *rd,
 	if (rd->rrd6 & EDMA_RRD_CSUM_FAIL_MASK)
 		return;
 
-	skb->ip_summed = CHECKSUM_UNNECESSARY;
+	/*
+	 * We disable checksum verification only if
+	 * we have a TCP/UDP packet
+	 */
+	if (rd->rrd7 & (EDMA_RRD_L4OFFSET_MASK << EDMA_RRD_L4OFFSET_SHIFT))
+		skb->ip_summed = CHECKSUM_UNNECESSARY;
 }
 
 /* edma_clean_rfd()
