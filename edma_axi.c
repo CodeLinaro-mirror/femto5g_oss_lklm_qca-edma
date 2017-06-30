@@ -73,6 +73,11 @@ static struct mii_bus *miibus_gb;
 char edma_tx_irq[16][64];
 char edma_rx_irq[8][64];
 struct net_device *edma_netdev[EDMA_MAX_PORTID_SUPPORTED];
+
+extern u8 edma_dscp2ac_tbl[EDMA_PRECEDENCE_MAX];
+extern u8 edma_per_prec_stats_enable;
+extern u8 edma_prec_stats_reset;
+
 static struct phy_device *edma_phydev[EDMA_MAX_PORTID_SUPPORTED];
 static int edma_link_detect_bmp;
 static int phy_dev_state[EDMA_MAX_PORTID_SUPPORTED];
@@ -1004,6 +1009,27 @@ static struct ctl_table edma_table[] = {
 		.mode           = 0644,
 		.proc_handler   = edma_disable_rss_func
 	},
+	{
+		.procname       = "dscp2ac",
+		.data           = &edma_dscp2ac_tbl,
+		.maxlen         = sizeof(int),
+		.mode           = 0644,
+		.proc_handler   = edma_dscp2ac_mapping_update
+	},
+	{
+		.procname       = "per_prec_stats_enable",
+		.data           = &edma_per_prec_stats_enable,
+		.maxlen         = sizeof(int),
+		.mode           = 0644,
+		.proc_handler   = edma_per_prec_stats_enable_handler,
+	},
+	{
+		.procname       = "per_prec_stats_reset",
+		.data           = &edma_prec_stats_reset,
+		.maxlen         = sizeof(int),
+		.mode           = 0644,
+		.proc_handler   = edma_prec_stats_reset_handler,
+	},
 	{}
 };
 
@@ -1596,6 +1622,12 @@ static int edma_axi_probe(struct platform_device *pdev)
 	edma_stats_timer.data = (unsigned long)edma_cinfo;
 	edma_stats_timer.function = edma_statistics_timer; /* timer handler */
 	add_timer(&edma_stats_timer);
+
+	/*
+	 * Initialize dscp2ac mapping table
+	 */
+	for (i = 0 ; i < EDMA_PRECEDENCE_MAX ; i++)
+		edma_dscp2ac_tbl[i] = EDMA_AC_BE;
 
 	return 0;
 

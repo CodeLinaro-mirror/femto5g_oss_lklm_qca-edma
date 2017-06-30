@@ -8,6 +8,7 @@ obj-m += essedma.o
 
 essedma-objs +=    edma_axi.o \
                    edma.o \
+                   edma_stats.o \
                    edma_ethtool.o
 
 ESSEDMA_INCLUDE = -I$(obj)
