@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014 - 2016, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2014 - 2017, The Linux Foundation. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -333,4 +333,8 @@ struct edma_hw;
 #define EDMA_RRD_PORT_TYPE_MASK 0x1F
 #define EDMA_RRD_L4OFFSET_SHIFT 4
 #define EDMA_RRD_L4OFFSET_MASK 0xFF
+
+/* Shift Bit positions for 3-bit precedence */
+#define EDMA_DSCP_PREC_SHIFT 5
+#define EDMA_DSCP6_PREC_SHIFT 1
 #endif /* _ESS_EDMA_H_ */
