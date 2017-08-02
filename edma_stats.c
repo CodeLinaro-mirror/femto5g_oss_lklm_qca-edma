@@ -18,6 +18,7 @@
 
 #define EDMA_SYSCTL_RBUF_MAX_SIZE 300
 #define EDMA_SYSCTL_WBUF_MAX_SIZE 7
+#define EDMA_SYSCTL_FLOW_TBL_SIZE 800
 
 extern struct net_device *edma_netdev[EDMA_MAX_PORTID_SUPPORTED];
 
@@ -29,8 +30,14 @@ const char *edma_access_category[] = {
 };
 
 u8 edma_dscp2ac_tbl[EDMA_PRECEDENCE_MAX];
-u8 edma_per_prec_stats_enable __read_mostly = 0;
-u8 edma_prec_stats_reset __read_mostly = 0;
+u32 edma_per_prec_stats_enable __read_mostly = 0;
+u32 edma_prec_stats_reset __read_mostly = 0;
+u32 edma_iad_stats_enable __read_mostly = 0;
+u32 edma_iad_stats_reset __read_mostly = 0;
+u32 edma_max_valid_ifd_usec __read_mostly = 5*1000000;
+struct edma_flow_attrib edma_flow_tbl[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
+struct edma_video_delay_stats  edma_iad_stats_tx[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
+struct edma_video_delay_stats  edma_iad_stats_rx[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
 
 /* edma_dscp2ac_mapping_update()
  *	Map dscp to user-provided Access category values
@@ -137,15 +144,20 @@ int edma_per_prec_stats_enable_handler(struct ctl_table *table, int write,
 
 	ret = proc_dointvec(table, write, buffer, lenp, ppos);
 
-	if ((!write) || (ret))
+	if (!write)
 		return ret;
+
+	if (ret) {
+		pr_err("Errno: -%d.\n", ret);
+		return ret;
+	}
 
 	switch (edma_per_prec_stats_enable) {
 	case 0:
 	case 1:
 		break;
 	default:
-		pr_err("Invalid input. Valid values: <0|1>\n");
+		pr_err("Invalid input. Valid input values: <0|1>\n");
 		ret = -1;
 		break;
 	}
@@ -165,6 +177,83 @@ int edma_prec_stats_reset_handler(struct ctl_table *table, int write,
 	int ret;
 
 	if (!edma_netdev[0]) {
+		pr_err("Invalid Netdevice.\n");
+		return -1;
+	}
+
+	adapter = netdev_priv(edma_netdev[0]);
+	edma_cinfo = adapter->edma_cinfo;
+
+	ret = proc_dointvec(table, write, buffer, lenp, ppos);
+
+	if (!write)
+		return ret;
+
+	if (ret) {
+		pr_err("Errno: -%d.\n", ret);
+		return ret;
+	}
+
+	switch (edma_prec_stats_reset) {
+	case 0:
+		break;
+	case 1:
+		memset(edma_cinfo->edma_ethstats.tx_prec, 0, sizeof(u64) * EDMA_PRECEDENCE_MAX);
+		memset(edma_cinfo->edma_ethstats.rx_prec, 0, sizeof(u64) * EDMA_PRECEDENCE_MAX);
+		memset(edma_cinfo->edma_ethstats.tx_ac, 0, sizeof(u64) * EDMA_AC_MAX);
+		memset(edma_cinfo->edma_ethstats.rx_ac, 0, sizeof(u64) * EDMA_AC_MAX);
+		break;
+	default:
+		pr_err("Invalid input. Valid input value: 1\n");
+		ret = -1;
+		break;
+	}
+
+	return ret;
+}
+
+int edma_iad_stats_enable_handler(struct ctl_table *table, int write,
+				   void __user *buffer, size_t *lenp,
+				   loff_t *ppos)
+{
+	int ret;
+
+	ret = proc_dointvec(table, write, buffer, lenp, ppos);
+
+	if (!write)
+		return ret;
+
+	if (ret) {
+		pr_err("Errno: -%d.\n", ret);
+		return ret;
+	}
+
+	switch (edma_iad_stats_enable) {
+	case 0:
+		break;
+	case 1:
+		edma_per_prec_stats_enable = 1;
+		pr_info("This enables per-precedence logs. If not needed, needs to be manually disabled\n");
+		pr_info("Usage: echo 0 > /proc/sys/net/edma/per_prec_stats_enable\n");
+		break;
+	default:
+		pr_err("Invalid input.Valid input values: <0|1>\n");
+		ret = -1;
+		break;
+	}
+
+	return ret;
+}
+
+int edma_iad_stats_reset_handler(struct ctl_table *table, int write,
+				   void __user *buffer, size_t *lenp,
+				   loff_t *ppos)
+{
+	struct edma_adapter *adapter;
+	struct edma_common_info *edma_cinfo;
+	int ret;
+
+	if (!edma_netdev[0]) {
 		pr_err("Invalid Netdevice\n");
 		return -1;
 	}
@@ -174,17 +263,25 @@ int edma_prec_stats_reset_handler(struct ctl_table *table, int write,
 
 	ret = proc_dointvec(table, write, buffer, lenp, ppos);
 
-	if ((!write) || (ret))
+	if (!write)
 		return ret;
 
-	switch (edma_prec_stats_reset) {
+	if (ret) {
+		pr_err("Errno: -%d.\n", ret);
+		return ret;
+	}
+
+	switch (edma_iad_stats_reset) {
 	case 0:
 		break;
 	case 1:
-		memset(&edma_cinfo->edma_ethstats.tx_prec, 0, sizeof(u64) * EDMA_PRECEDENCE_MAX);
-		memset(&edma_cinfo->edma_ethstats.rx_prec, 0, sizeof(u64) * EDMA_PRECEDENCE_MAX);
-		memset(&edma_cinfo->edma_ethstats.tx_ac, 0, sizeof(u64) * EDMA_AC_MAX);
-		memset(&edma_cinfo->edma_ethstats.rx_ac, 0, sizeof(u64) * EDMA_AC_MAX);
+		memset(edma_flow_tbl, 0, sizeof(struct edma_flow_attrib) * EDMA_MAX_IAD_FLOW_STATS_SUPPORTED);
+		memset(edma_iad_stats_tx, 0, sizeof(struct edma_video_delay_stats) * EDMA_MAX_IAD_FLOW_STATS_SUPPORTED);
+		memset(edma_iad_stats_rx, 0, sizeof(struct edma_video_delay_stats) * EDMA_MAX_IAD_FLOW_STATS_SUPPORTED);
+		memset(edma_cinfo->edma_ethstats.tx_flow_iad, 0, sizeof(u64) * EDMA_MAX_IAD_FLOW_STATS_SUPPORTED);
+		memset(edma_cinfo->edma_ethstats.rx_flow_iad, 0, sizeof(u64) * EDMA_MAX_IAD_FLOW_STATS_SUPPORTED);
+		memset(edma_cinfo->edma_ethstats.tx_flow_delta_start_ts, 0, sizeof(u64) * EDMA_MAX_IAD_FLOW_STATS_SUPPORTED);
+		memset(edma_cinfo->edma_ethstats.rx_flow_delta_start_ts, 0, sizeof(u64) * EDMA_MAX_IAD_FLOW_STATS_SUPPORTED);
 		break;
 	default:
 		pr_err("Invalid input\n");
@@ -194,4 +291,213 @@ int edma_prec_stats_reset_handler(struct ctl_table *table, int write,
 
 	return ret;
 }
+
+int edma_print_flow_table_handler(struct ctl_table *table, int write,
+				   void __user *buffer, size_t *lenp,
+				   loff_t *ppos)
+{
+	int i, len;
+	char *readbuf = NULL;
+	size_t add_len = 0;
+
+	if (!write) {
+		readbuf = vmalloc(EDMA_SYSCTL_FLOW_TBL_SIZE);
+		if (!readbuf) {
+			pr_err("Failed to allocate Memory\n");
+			return -EINVAL;
+		}
+
+		for (i = 0; i < 8; i++) {
+			if (edma_flow_tbl[i].ip_version == 4) {
+				len =  scnprintf(readbuf + add_len, 75,"Flow: %d SIP: %pI4 DIP: %pI4 Sport: %d Dport: %d \n", i+1, &edma_flow_tbl[i].saddr, &edma_flow_tbl[i].daddr, ntohs(edma_flow_tbl[i].sport), ntohs(edma_flow_tbl[i].dport));
+			} else if (edma_flow_tbl[i].ip_version == 6) {
+				len =  scnprintf(readbuf + add_len, 100,"Flow: %d SIP: %X DIP: %X Sport: %d Dport: %d \n", i+1, edma_flow_tbl[i].saddr, edma_flow_tbl[i].daddr, ntohs(edma_flow_tbl[i].sport), ntohs(edma_flow_tbl[i].dport));
+			} else {
+				len =  scnprintf(readbuf + add_len, 75,"Flow: %d SIP: %pI4 DIP: %pI4 Sport: %d Dport: %d \n", i+1, &edma_flow_tbl[i].saddr, &edma_flow_tbl[i].daddr, ntohs(edma_flow_tbl[i].sport), ntohs(edma_flow_tbl[i].dport));
+			}
+
+			add_len += len;
+		}
+
+		add_len  = simple_read_from_buffer(buffer, *lenp, ppos, readbuf, add_len);
+		*lenp = add_len;
+
+		vfree(readbuf);
+
+		return 0;
+	}
+
+	return 0;
+}
+
+int edma_max_valid_ifd_usec_handler(struct ctl_table *table, int write,
+				   void __user *buffer, size_t *lenp,
+				   loff_t *ppos)
+{
+	int ret;
+
+	ret = proc_dointvec(table, write, buffer, lenp, ppos);
+	if (ret) {
+		pr_err("Errno: -%d.\n", ret);
+		return ret;
+	}
+
+	return 0;
+}
+
+/* edma_get_flow()
+ *	get flow id from dest address and destination port
+ */
+int edma_get_flow_from_4tuple(u32 saddr, u32 daddr, u16 sport, u16 dport, u8 version)
+{
+	int i = 0;
+
+	/* Lookup for the 4tuple in the flow table */
+	while (edma_flow_tbl[i].dport) {
+		if ((edma_flow_tbl[i].sport) == sport && (edma_flow_tbl[i].dport == dport)
+			&& (edma_flow_tbl[i].daddr == daddr) && (edma_flow_tbl[i].saddr == saddr )) {
+				return i;
+		}
+
+		i++;
+
+		if (i == EDMA_MAX_IAD_FLOW_STATS_SUPPORTED) {
+			return -EINVAL;
+		}
+	}
+
+	/* Add the flow into the flow table */
+	edma_flow_tbl[i].saddr = saddr;
+	edma_flow_tbl[i].daddr = daddr;
+	edma_flow_tbl[i].sport = sport;
+	edma_flow_tbl[i].dport = dport;
+	edma_flow_tbl[i].ip_version = version;
+
+	return i;
+};
+
+/* edma_get_time_usec()
+ *	Get current time in microseconds
+ */
+uint64_t edma_get_time_usec(void)
+{
+	struct timespec ts;
+	ktime_get_ts(&ts);
+
+	return ((uint64_t) ts.tv_sec * 1000000) + (ts.tv_nsec / 1000);
+}
+
+/* edma_iad_stats_update()
+ *	  Update inter-arrival-delay stats
+ */
+void edma_iad_stats_update(struct edma_common_info *edma_cinfo, u8 flow, u8 dir)
+{
+	struct edma_video_delay_stats *stats ;
+	uint64_t current_ts, current_ifd;
+	uint64_t *eth_stat_interframe_delay, *eth_stat_start_ts;
+
+	if (dir == EDMA_INGRESS_DIR) {
+		stats = &edma_iad_stats_rx[flow];
+		eth_stat_interframe_delay = &edma_cinfo->edma_ethstats.rx_flow_iad[flow];
+		eth_stat_start_ts = &edma_cinfo->edma_ethstats.rx_flow_delta_start_ts[flow];
+	} else {
+		stats = &edma_iad_stats_tx[flow];
+		eth_stat_interframe_delay = &edma_cinfo->edma_ethstats.tx_flow_iad[flow];
+		eth_stat_start_ts = &edma_cinfo->edma_ethstats.tx_flow_delta_start_ts[flow];
+	}
+
+	current_ts = edma_get_time_usec();
+
+	/* If this is first packet */
+	if (stats->start_ts == 0) {
+		stats->start_ts = current_ts;
+		stats->max_interframe_delay = 0;
+	} else {
+		current_ifd = current_ts - stats->last_frame_ts;
+
+		if ((current_ifd > stats->max_interframe_delay) && (current_ifd <= edma_max_valid_ifd_usec)) {
+			stats->max_interframe_delay = current_ifd;
+
+			*eth_stat_interframe_delay = stats->max_interframe_delay;
+
+			/* We note the delta between start timestamp and the timestamp
+			 * when the max_interframe_delay was observed
+			 */
+			*eth_stat_start_ts = current_ts - stats->start_ts;
+		}
+	}
+
+	stats->last_frame_ts = current_ts;
+}
+
+/* edma_iad_process_flow()
+ *	Process incoming flow for iad stats
+ */
+void edma_iad_process_flow(struct edma_common_info *edma_cinfo, struct sk_buff *skb, u8 dir, u8 precedence)
+{
+	struct flow_keys keys;
+	int flow, res;
+	int ipver = 4;
+	u32 saddr, daddr;
+	u16 sport, dport;
+	u8 ip_proto;
+
+
+	if (dir == EDMA_INGRESS_DIR)
+		skb_reset_network_header(skb);
+
+#if (LINUX_VERSION_CODE <= KERNEL_VERSION(3, 18, 21))
+	res = skb_flow_dissect(skb, &keys);
+	if (res) {
+		ip_proto = keys.ip_proto;
+		sport = keys.port16[0];
+		dport = keys.port16[1];
+
+		if (skb->protocol == htons(ETH_P_IP)) {
+			saddr = keys.src;
+			daddr = keys.dst;
+		}
+	}
+#else
+	res = skb_flow_dissect_flow_keys(skb, &keys, 0);
+	if (res) {
+		ip_proto = keys.basic.ip_proto;
+		sport = keys.ports.src;
+		dport = keys.ports.dst;
+
+		if (skb->protocol == htons(ETH_P_IP)) {
+			saddr = keys.addrs.v4addrs.src;
+			daddr = keys.addrs.v4addrs.dst;
+		}
+	}
+#endif
+	/* For IPv6, we use last 32bits of the source/dest address for lookup */
+	if (skb->protocol == htons(ETH_P_IPV6)) {
+		int nhoff = skb_network_offset(skb);
+
+		const struct ipv6hdr *iph;
+		struct ipv6hdr _iph;
+
+		iph = skb_header_pointer(skb, nhoff, sizeof(_iph), &_iph);
+		if (!iph) {
+			pr_info(" Invalid IP header. Skipping the packet for stats\n");
+			return;
+		}
+
+		saddr = iph->saddr.s6_addr32[3];
+		daddr = iph->daddr.s6_addr32[3];
+
+		ipver = 6;
+	}
+
+	/* Get the flow and update the stats */
+	if ((ip_proto == IPPROTO_TCP) || (ip_proto == IPPROTO_UDP)) {
+		flow = edma_get_flow_from_4tuple(saddr, daddr, sport,
+						 dport, ipver);
+
+		if (flow >= 0)
+			edma_iad_stats_update(edma_cinfo, flow, dir);
+	}
+}
+
 
