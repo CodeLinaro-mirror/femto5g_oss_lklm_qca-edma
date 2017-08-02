@@ -23,6 +23,9 @@ struct edma_ethtool_stats {
 	uint32_t stat_offset;
 };
 
+extern struct edma_video_delay_stats  edma_iad_stats_tx[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
+extern struct edma_video_delay_stats  edma_iad_stats_rx[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
+
 #define EDMA_STAT(m)    offsetof(struct edma_ethtool_statistics, m)
 #define DRVINFO_LEN	32
 
@@ -90,6 +93,22 @@ static const struct edma_ethtool_stats edma_gstrings_stats[] = {
 	{"rx_ac_be", EDMA_STAT(rx_ac[EDMA_AC_BE])},
 	{"rx_ac_vi", EDMA_STAT(rx_ac[EDMA_AC_VI])},
 	{"rx_ac_vo", EDMA_STAT(rx_ac[EDMA_AC_VO])},
+	{"rx_flow1_delta_start_ts", EDMA_STAT(rx_flow_delta_start_ts[0])},
+	{"rx_flow1_max_ifd_usec", EDMA_STAT(rx_flow_iad[0])},
+	{"rx_flow2_delta_start_ts", EDMA_STAT(rx_flow_delta_start_ts[1])},
+	{"rx_flow2_max_ifd_usec", EDMA_STAT(rx_flow_iad[1])},
+	{"rx_flow3_delta_start_ts", EDMA_STAT(rx_flow_delta_start_ts[2])},
+	{"rx_flow3_max_ifd_usec", EDMA_STAT(rx_flow_iad[2])},
+	{"rx_flow4_delta_start_ts", EDMA_STAT(rx_flow_delta_start_ts[3])},
+	{"rx_flow4_max_ifd_usec", EDMA_STAT(rx_flow_iad[3])},
+	{"rx_flow5_delta_start_ts", EDMA_STAT(rx_flow_delta_start_ts[4])},
+	{"rx_flow5_max_ifd_usec", EDMA_STAT(rx_flow_iad[4])},
+	{"rx_flow6_delta_start_ts", EDMA_STAT(rx_flow_delta_start_ts[5])},
+	{"rx_flow6_max_ifd_usec", EDMA_STAT(rx_flow_iad[5])},
+	{"rx_flow7_delta_start_ts", EDMA_STAT(rx_flow_delta_start_ts[6])},
+	{"rx_flow7_max_ifd_usec", EDMA_STAT(rx_flow_iad[6])},
+	{"rx_flow8_delta_start_ts", EDMA_STAT(rx_flow_delta_start_ts[7])},
+	{"rx_flow8_max_ifd_usec", EDMA_STAT(rx_flow_iad[7])},
 	{"tx_prec_0", EDMA_STAT(tx_prec[0])},
 	{"tx_prec_1", EDMA_STAT(tx_prec[1])},
 	{"tx_prec_2", EDMA_STAT(tx_prec[2])},
@@ -102,6 +121,22 @@ static const struct edma_ethtool_stats edma_gstrings_stats[] = {
 	{"tx_ac_be", EDMA_STAT(tx_ac[EDMA_AC_BE])},
 	{"tx_ac_vi", EDMA_STAT(tx_ac[EDMA_AC_VI])},
 	{"tx_ac_vo", EDMA_STAT(tx_ac[EDMA_AC_VO])},
+	{"tx_flow1_delta_start_ts", EDMA_STAT(tx_flow_delta_start_ts[0])},
+	{"tx_flow1_max_ifd_usec", EDMA_STAT(tx_flow_iad[0])},
+	{"tx_flow2_delta_start_ts", EDMA_STAT(tx_flow_delta_start_ts[1])},
+	{"tx_flow2_max_ifd_usec", EDMA_STAT(tx_flow_iad[1])},
+	{"tx_flow3_delta_start_ts", EDMA_STAT(tx_flow_delta_start_ts[2])},
+	{"tx_flow3_max_ifd_usec", EDMA_STAT(tx_flow_iad[2])},
+	{"tx_flow4_delta_start_ts", EDMA_STAT(tx_flow_delta_start_ts[3])},
+	{"tx_flow4_max_ifd_usec", EDMA_STAT(tx_flow_iad[3])},
+	{"tx_flow5_delta_start_ts", EDMA_STAT(tx_flow_delta_start_ts[4])},
+	{"tx_flow5_max_ifd_usec", EDMA_STAT(tx_flow_iad[4])},
+	{"tx_flow6_delta_start_ts", EDMA_STAT(tx_flow_delta_start_ts[5])},
+	{"tx_flow6_max_ifd_usec", EDMA_STAT(tx_flow_iad[5])},
+	{"tx_flow7_delta_start_ts", EDMA_STAT(tx_flow_delta_start_ts[6])},
+	{"tx_flow7_max_ifd_usec", EDMA_STAT(tx_flow_iad[6])},
+	{"tx_flow8_delta_start_ts", EDMA_STAT(tx_flow_delta_start_ts[7])},
+	{"tx_flow8_max_ifd_usec", EDMA_STAT(tx_flow_iad[7])},
 };
 
 #define EDMA_STATS_LEN ARRAY_SIZE(edma_gstrings_stats)

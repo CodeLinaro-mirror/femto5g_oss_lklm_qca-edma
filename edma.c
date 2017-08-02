@@ -24,6 +24,7 @@ bool edma_stp_rstp;
 u16 edma_ath_eth_type;
 extern u8 edma_dscp2ac_tbl[EDMA_PRECEDENCE_MAX];
 extern u8 edma_per_prec_stats_enable;
+extern u32 edma_iad_stats_enable;
 
 /* edma_skb_priority_offset()
  *	get edma skb priority
@@ -804,6 +805,11 @@ static u16 edma_rx_complete(struct edma_common_info *edma_cinfo,
 			if (edma_per_prec_stats_enable) {
 				edma_cinfo->edma_ethstats.rx_prec[priority]++;
 				edma_cinfo->edma_ethstats.rx_ac[edma_dscp2ac_tbl[priority]]++;
+
+				if (edma_iad_stats_enable) {
+					if (edma_dscp2ac_tbl[priority] == EDMA_AC_VI)
+						edma_iad_process_flow(edma_cinfo, skb, EDMA_INGRESS_DIR, priority);
+				}
 			}
 
 			/* At this point skb should go to stack */
@@ -1485,6 +1491,12 @@ static int edma_tx_map_and_fill(struct edma_common_info *edma_cinfo,
 			edma_cinfo->edma_ethstats.tx_prec[precedence]++;
 			edma_cinfo->edma_ethstats.tx_ac[edma_dscp2ac_tbl[precedence]]++;
 			tpd->word3 |= precedence << EDMA_TPD_PRIO_SHIFT;
+		}
+
+		/* If sysctl support for IAD stats are enabled */
+		if (edma_iad_stats_enable) {
+			if (edma_dscp2ac_tbl[precedence] == EDMA_AC_VI)
+				edma_iad_process_flow(edma_cinfo, skb, EDMA_EGRESS_DIR, precedence);
 		}
 	}
 
