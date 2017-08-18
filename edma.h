@@ -40,6 +40,8 @@
 #include <net/ip6_checksum.h>
 #include <asm-generic/bug.h>
 #include <linux/version.h>
+#include <linux/ppp_defs.h>
+#include <linux/if_pppox.h>
 #include "ess_edma.h"
 
 #define EDMA_CPU_CORES_SUPPORTED 4
@@ -431,6 +433,12 @@ struct edma_adapter {
 	u32 dp_bitmap;
 	uint8_t phy_id[MII_BUS_ID_SIZE + 3];
 	struct mutex poll_mutex;        /* Lock to protect polling flag change */
+};
+
+/* PPPoE header info */
+struct pppoeh_proto {
+	struct pppoe_hdr hdr;
+	__be16 proto;
 };
 
 int edma_alloc_queues_tx(struct edma_common_info *edma_cinfo);
