@@ -1490,7 +1490,8 @@ static int edma_tx_map_and_fill(struct edma_common_info *edma_cinfo,
 			 */
 			edma_cinfo->edma_ethstats.tx_prec[precedence]++;
 			edma_cinfo->edma_ethstats.tx_ac[edma_dscp2ac_tbl[precedence]]++;
-			tpd->word3 |= precedence << EDMA_TPD_PRIO_SHIFT;
+			if (tpd)
+				tpd->word3 |= precedence << EDMA_TPD_PRIO_SHIFT;
 		}
 
 		/* If sysctl support for IAD stats are enabled */
