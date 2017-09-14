@@ -438,9 +438,11 @@ void edma_iad_process_flow(struct edma_common_info *edma_cinfo, struct sk_buff *
 	struct flow_keys keys;
 	int flow, res;
 	int ipver = 4;
-	u32 saddr, daddr;
-	u16 sport, dport;
-	u8 ip_proto;
+	u32 saddr = 0;
+	u32 daddr = 0;
+	u16 sport = 0;
+	u16 dport = 0;
+	u8 ip_proto = 0;
 
 
 	if (dir == EDMA_INGRESS_DIR)
