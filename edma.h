@@ -40,6 +40,8 @@
 #include <net/ip6_checksum.h>
 #include <asm-generic/bug.h>
 #include <linux/version.h>
+#include <linux/ppp_defs.h>
+#include <linux/if_pppox.h>
 #include "ess_edma.h"
 
 #define EDMA_CPU_CORES_SUPPORTED 4
@@ -192,6 +194,10 @@
 
 #define EDMA_DSCP2AC_INPUT_PARAMS_MAX 2
 
+#define EDMA_INGRESS_DIR 0
+#define EDMA_EGRESS_DIR 1
+#define EDMA_MAX_IAD_FLOW_STATS_SUPPORTED 8
+
 extern int ssdk_rfs_ipct_rule_set(__be32 ip_src, __be32 ip_dst,
 				  __be16 sport, __be16 dport,
 				  uint8_t proto, u16 loadbalance, bool action);
@@ -251,6 +257,34 @@ struct edma_ethtool_statistics {
 	u64 rx_prec[EDMA_PRECEDENCE_MAX];
 	u64 rx_ac[EDMA_AC_MAX];
 	u64 tx_ac[EDMA_AC_MAX];
+	u64 rx_flow_iad[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
+	u64 rx_flow_delta_start_ts[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
+	u64 tx_flow_iad[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
+	u64 tx_flow_delta_start_ts[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
+};
+
+/*
+ * struct edma_video_delay_stats
+ *	edma video delay statistics
+ */
+struct edma_video_delay_stats
+{
+	uint64_t start_ts;	/* tick value when first frame is received for a particular group  */
+	uint64_t max_interframe_delay;	/* maximum interframe delay */
+	uint64_t max_delay;	/* ticks value in absolute terms when the max_interframe delay is observed */
+	uint64_t last_frame_ts; /* last frame tick value */
+};
+
+/*
+ * struct edma_flow_attrib
+ *	per-flow table for dest-addr/dest-port info
+ */
+struct edma_flow_attrib {
+	u16 dport;
+	u16 sport;
+	u32 saddr;
+	u32 daddr;
+	u8 ip_version;
 };
 
 struct edma_mdio_data {
@@ -433,6 +467,12 @@ struct edma_adapter {
 	struct mutex poll_mutex;        /* Lock to protect polling flag change */
 };
 
+/* PPPoE header info */
+struct pppoeh_proto {
+	struct pppoe_hdr hdr;
+	__be16 proto;
+};
+
 int edma_alloc_queues_tx(struct edma_common_info *edma_cinfo);
 int edma_alloc_queues_rx(struct edma_common_info *edma_cinfo);
 int edma_open(struct net_device *netdev);
@@ -492,4 +532,19 @@ int edma_per_prec_stats_enable_handler(struct ctl_table *table, int write,
 int edma_prec_stats_reset_handler(struct ctl_table *table, int write,
 				  void __user *buffer, size_t *lenp,
 				  loff_t *ppos);
+int edma_iad_stats_enable_handler(struct ctl_table *table, int write,
+				  void __user *buffer, size_t *lenp,
+				  loff_t *ppos);
+int edma_iad_stats_reset_handler(struct ctl_table *table, int write,
+				 void __user *buffer, size_t *lenp,
+				 loff_t *ppos);
+int edma_print_flow_table_handler(struct ctl_table *table, int write,
+				  void __user *buffer, size_t *lenp,
+				  loff_t *ppos);
+int edma_max_valid_ifd_usec_handler(struct ctl_table *table, int write,
+				    void __user *buffer, size_t *lenp,
+				    loff_t *ppos);
+void edma_iad_process_flow(struct edma_common_info *edma_cinfo,
+			   struct sk_buff *skb, u8 dir, u8 precedence);
+
 #endif /* _EDMA_H_ */
