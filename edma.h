@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014 - 2017, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2014 - 2018, The Linux Foundation. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -166,16 +166,6 @@
 #define EDMA_TX_ATH_HDR_PORT_BITMAP_MASK 0x7F
 #define EDMA_TX_ATH_HDR_FROM_CPU_MASK 0x80
 #define EDMA_TX_ATH_HDR_FROM_CPU_SHIFT 7
-
-#define EDMA_TXQ_START_CORE0 8
-#define EDMA_TXQ_START_CORE1 12
-#define EDMA_TXQ_START_CORE2 0
-#define EDMA_TXQ_START_CORE3 4
-
-#define EDMA_TXQ_IRQ_MASK_CORE0 0x0F00
-#define EDMA_TXQ_IRQ_MASK_CORE1 0xF000
-#define EDMA_TXQ_IRQ_MASK_CORE2 0x000F
-#define EDMA_TXQ_IRQ_MASK_CORE3 0x00F0
 
 #define EDMA_ETH_HDR_LEN 12
 #define EDMA_ETH_TYPE_MASK 0xFFFF
@@ -362,7 +352,7 @@ struct edma_per_cpu_queues_info {
 	u32 rx_mask; /* rx interrupt mask */
 	u32 tx_status; /* tx interrupt status */
 	u32 rx_status; /* rx interrupt status */
-	u32 tx_start; /* tx queue start */
+	u32 tx_comp_start; /* tx completion queue start */
 	u32 rx_start; /* rx queue start */
 	struct edma_common_info *edma_cinfo; /* edma common info */
 };
@@ -393,7 +383,6 @@ struct edma_common_info {
 	struct edma_hw hw; /* edma hw specific structure */
 	struct edma_per_cpu_queues_info edma_percpu_info[CONFIG_NR_CPUS]; /* per cpu information */
 	spinlock_t stats_lock; /* protect edma stats area for updation */
-	u32 num_cores;
 };
 
 /* transimit packet descriptor (tpd) ring */
