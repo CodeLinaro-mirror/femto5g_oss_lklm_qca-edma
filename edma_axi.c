@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014 - 2017, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2014 - 2018, The Linux Foundation. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -61,6 +61,87 @@ static const u32 edma_idt_tbl[EDMA_CPU_CORES_SUPPORTED][EDMA_NUM_IDT] = {
 	}
 };
 
+/* Set the mask for tx-completion mapping for tx packets on each core.
+ * We set tx-mask for each core, depending on number of cores supported
+ * by the platform.
+ * For instance, For platform supporting 2 cores, we have the following map
+ *	0x00F0: For tx on Core0, map the tx-completion to Core1
+ *	0x000F: For tx on Core1, map the tx-completion to Core0
+ *	0xF000: For tx on Core2, map the tx-completion to Core3
+ *	0x0F00: For tx on Core3, map the tx-completion to Core2
+ */
+static const u32 edma_tx_mask[EDMA_CPU_CORES_SUPPORTED][4] = {
+	{
+		0x000F, 0x00F0, 0x0F00, 0xF000	/* For 1 core */
+	},
+
+	{
+		0x00F0, 0x000F, 0xF000, 0x0F00	/* For 2 cores */
+	},
+
+	{
+		0x00F0, 0x0F00, 0x000F, 0xF000	/* For 3 cores */
+	},
+
+	{
+		0x0F00, 0xF000, 0x000F, 0x00F0	/* For 4 cores */
+	},
+};
+
+/* tx_comp_start will be the start of the queue on which Tx-completion
+ * for that Core will take place which means We will have 4 queues
+ * for each core start from tx_comp_start
+ *
+ * For instance, For platform supporting 2 cores, we have the following map
+ *	4: For tx on Core0, Tx-completion will be on Core 1
+ *		hence tx_comp_start will commence from tx_queue 4
+ *	0: For tx on Core1, Tx-completion will be on Core 0
+ *		hence tx_comp_start will commence from tx_queue 01
+ *	12: For tx on Core2, Tx-completion will be on Core 3
+ *		hence tx_comp_start will commence from tx_queue 12
+ *	8: For tx on Core3, Tx-completion will be on Core 2
+ *		hence tx_comp_start will commence from tx_queue 8
+ */
+static const u32 edma_tx_comp_start[EDMA_CPU_CORES_SUPPORTED][4] = {
+	{
+		0, 4, 8, 12	/* For 1 core */
+	},
+
+	{
+		4, 0, 12, 8	/* For 2 cores */
+	},
+
+	{
+		4, 8, 0, 12	/* For 3 cores */
+	},
+
+	{
+		8, 12, 0, 4	/* For 4 cores */
+	},
+};
+
+/* We export these values for smp_affinity as sysctls
+ * which is read and set by the qca-edma script at run-time.
+ */
+static const u32 edma_tx_affinity[EDMA_CPU_CORES_SUPPORTED][4] = {
+	/* Order is from left to right; Core0 to Core3 */
+	{
+		1, 2, 4, 8	/* For 1 core */
+	},
+
+	{
+		2, 1, 8, 4	/* For 2 cores */
+	},
+
+	{
+		2, 4, 1, 8	/* For 3 cores */
+	},
+
+	{
+		4, 8, 1, 2	/* For 4 cores */
+	},
+};
+
 char edma_axi_driver_name[] = "ess_edma";
 static const u32 default_msg = NETIF_MSG_DRV | NETIF_MSG_PROBE |
 	NETIF_MSG_LINK | NETIF_MSG_TIMER | NETIF_MSG_IFDOWN | NETIF_MSG_IFUP;
@@ -86,10 +167,6 @@ extern struct edma_flow_attrib edma_flow_tbl[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
 static struct phy_device *edma_phydev[EDMA_MAX_PORTID_SUPPORTED];
 static int edma_link_detect_bmp;
 static int phy_dev_state[EDMA_MAX_PORTID_SUPPORTED];
-static u16 tx_start[4] = {EDMA_TXQ_START_CORE0, EDMA_TXQ_START_CORE1,
-			EDMA_TXQ_START_CORE2, EDMA_TXQ_START_CORE3};
-static u32 tx_mask[4] = {EDMA_TXQ_IRQ_MASK_CORE0, EDMA_TXQ_IRQ_MASK_CORE1,
-			EDMA_TXQ_IRQ_MASK_CORE2, EDMA_TXQ_IRQ_MASK_CORE3};
 
 static u32 edma_default_ltag  __read_mostly = EDMA_LAN_DEFAULT_VLAN;
 static u32 edma_default_wtag  __read_mostly = EDMA_WAN_DEFAULT_VLAN;
@@ -98,6 +175,8 @@ static u32 edma_default_group2_vtag  __read_mostly = EDMA_DEFAULT_GROUP2_VLAN;
 static u32 edma_default_group3_vtag  __read_mostly = EDMA_DEFAULT_GROUP3_VLAN;
 static u32 edma_default_group4_vtag  __read_mostly = EDMA_DEFAULT_GROUP4_VLAN;
 static u32 edma_default_group5_vtag  __read_mostly = EDMA_DEFAULT_GROUP5_VLAN;
+static u32 edma_num_cores __read_mostly = EDMA_CPU_CORES_SUPPORTED;
+static u32 edma_core_completion_affinity[EDMA_CPU_CORES_SUPPORTED];
 
 static u32 edma_default_group1_bmp  __read_mostly = EDMA_DEFAULT_GROUP1_BMP;
 static u32 edma_default_group2_bmp  __read_mostly = EDMA_DEFAULT_GROUP2_BMP;
@@ -1086,6 +1165,41 @@ static struct ctl_table edma_table[] = {
 		.mode           = 0644,
 		.proc_handler   = edma_disable_queue_stop_func
 	},
+        {
+                .procname       = "core0_completion_affinity",
+                .data           = &edma_core_completion_affinity[0],
+                .maxlen         = sizeof(int),
+                .mode           = 0444,
+                .proc_handler   = proc_dointvec,
+        },
+        {
+                .procname       = "core1_completion_affinity",
+                .data           = &edma_core_completion_affinity[1],
+                .maxlen         = sizeof(int),
+                .mode           = 0444,
+                .proc_handler   = proc_dointvec,
+        },
+        {
+                .procname       = "core2_completion_affinity",
+                .data           = &edma_core_completion_affinity[2],
+                .maxlen         = sizeof(int),
+                .mode           = 0444,
+                .proc_handler   = proc_dointvec,
+        },
+        {
+                .procname       = "core3_completion_affinity",
+                .data           = &edma_core_completion_affinity[3],
+                .maxlen         = sizeof(int),
+                .mode           = 0444,
+                .proc_handler   = proc_dointvec,
+	},
+        {
+                .procname       = "num_cores",
+                .data           = &edma_num_cores,
+                .maxlen         = sizeof(int),
+                .mode           = 0444,
+                .proc_handler   = proc_dointvec,
+	},
 	{}
 };
 
@@ -1199,15 +1313,15 @@ static int edma_axi_probe(struct platform_device *pdev)
 	hw->tx_intr_mask = EDMA_TX_IMR_NORMAL_MASK;
 	hw->rx_intr_mask = EDMA_RX_IMR_NORMAL_MASK;
 
-	edma_cinfo->num_cores = EDMA_CPU_CORES_SUPPORTED;
+	edma_num_cores = EDMA_CPU_CORES_SUPPORTED;
 
 	if (of_property_read_bool(np, "qcom,num-cores")) {
 		of_property_read_u32(np, "qcom,num-cores",
-				     &edma_cinfo->num_cores);
+				     &edma_num_cores);
 
-		if (!edma_cinfo->num_cores ||
-			edma_cinfo->num_cores > EDMA_CPU_CORES_SUPPORTED)
-			edma_cinfo->num_cores = EDMA_CPU_CORES_SUPPORTED;
+		if (!edma_num_cores ||
+			edma_num_cores > EDMA_CPU_CORES_SUPPORTED)
+			edma_num_cores = EDMA_CPU_CORES_SUPPORTED;
 	}
 
 	if (of_property_read_bool(np, "qcom,tx-ring-count"))
@@ -1216,7 +1330,13 @@ static int edma_axi_probe(struct platform_device *pdev)
 
 	if (of_property_read_bool(np, "qcom,rx-ring-count"))
 		of_property_read_u32(np, "qcom,rx-ring-count",
-			&edma_cinfo->rx_ring_count);
+				     &edma_cinfo->rx_ring_count);
+
+	/* Set tx completion affinity map for the edma script */
+	for (i = 0; i < EDMA_CPU_CORES_SUPPORTED; i++) {
+		edma_core_completion_affinity[i] =
+			edma_tx_affinity[edma_num_cores - 1][i];
+	}
 
 	of_property_read_u32(np, "qcom,page-mode", &edma_cinfo->page_mode);
 	of_property_read_u32(np, "qcom,rx-head-buf-size",
@@ -1554,10 +1674,12 @@ static int edma_axi_probe(struct platform_device *pdev)
 			       &edma_cinfo->edma_percpu_info[i].napi,
 			       edma_poll, 64);
 		napi_enable(&edma_cinfo->edma_percpu_info[i].napi);
-		edma_cinfo->edma_percpu_info[i].tx_mask = tx_mask[i];
+		edma_cinfo->edma_percpu_info[i].tx_mask =
+			edma_tx_mask[edma_num_cores - 1][i];
 		edma_cinfo->edma_percpu_info[i].rx_mask = EDMA_RX_PER_CPU_MASK
 				<< (i << EDMA_RX_PER_CPU_MASK_SHIFT);
-		edma_cinfo->edma_percpu_info[i].tx_start = tx_start[i];
+		edma_cinfo->edma_percpu_info[i].tx_comp_start =
+			edma_tx_comp_start[edma_num_cores - 1][i];
 		edma_cinfo->edma_percpu_info[i].rx_start =
 			i << EDMA_RX_CPU_START_SHIFT;
 		rx_start = i << EDMA_RX_CPU_START_SHIFT;
@@ -1566,8 +1688,8 @@ static int edma_axi_probe(struct platform_device *pdev)
 		edma_cinfo->edma_percpu_info[i].edma_cinfo = edma_cinfo;
 
 		/* Request irq per core */
-		for (j = edma_cinfo->edma_percpu_info[i].tx_start;
-		     j < tx_start[i] + 4; j++) {
+		for (j = edma_cinfo->edma_percpu_info[i].tx_comp_start;
+		     j < edma_tx_comp_start[edma_num_cores - 1][i] + 4; j++) {
 			snprintf(&edma_tx_irq[j][0], sizeof(edma_tx_irq[0]), "edma_eth_tx%d", j);
 			err = request_irq(edma_cinfo->tx_irq[j],
 					  edma_interrupt,
@@ -1627,7 +1749,7 @@ static int edma_axi_probe(struct platform_device *pdev)
 	 * and so on */
 	for (i = 0; i < EDMA_NUM_IDT; i++)
 		edma_write_reg(EDMA_REG_RSS_IDT(i),
-				edma_idt_tbl[edma_cinfo->num_cores - 1][i]);
+				edma_idt_tbl[edma_num_cores - 1][i]);
 
 	/* Configure load balance mapping table.
 	 * 4 table entry will be configured according to the
