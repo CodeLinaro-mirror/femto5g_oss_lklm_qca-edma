@@ -16,6 +16,7 @@
 #include <linux/platform_device.h>
 #include <linux/if_vlan.h>
 #include <linux/kernel.h>
+#include <asm/atomic.h>
 #include "ess_edma.h"
 #include "edma.h"
 
@@ -805,7 +806,7 @@ static u16 edma_rx_complete(struct edma_common_info *edma_cinfo,
 			 * We increment per-precedence counters for the rx packets
 			 */
 			if (edma_per_prec_stats_enable) {
-				edma_cinfo->edma_ethstats.rx_prec[priority]++;
+				atomic_inc(&edma_cinfo->edma_ethstats.rx_prec[priority]);
 				edma_cinfo->edma_ethstats.rx_ac[edma_dscp2ac_tbl[priority]]++;
 
 				if (edma_iad_stats_enable) {
@@ -1490,7 +1491,7 @@ static int edma_tx_map_and_fill(struct edma_common_info *edma_cinfo,
 			/* Increment per-precedence counters for tx packets
 			 * and set the precedence in the TPD.
 			 */
-			edma_cinfo->edma_ethstats.tx_prec[precedence]++;
+			atomic_inc(&edma_cinfo->edma_ethstats.tx_prec[precedence]);
 			edma_cinfo->edma_ethstats.tx_ac[edma_dscp2ac_tbl[precedence]]++;
 			if (tpd)
 				tpd->word3 |= precedence << EDMA_TPD_PRIO_SHIFT;
