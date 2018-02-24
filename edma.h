@@ -244,8 +244,8 @@ struct edma_ethtool_statistics {
 	u64 rx_q7_byte;
 	u64 tx_desc_error;
 	u64 rx_alloc_fail_ctr;
-	u64 tx_prec[EDMA_PRECEDENCE_MAX];
-	u64 rx_prec[EDMA_PRECEDENCE_MAX];
+	atomic64_t tx_prec[EDMA_PRECEDENCE_MAX];
+	atomic64_t rx_prec[EDMA_PRECEDENCE_MAX];
 	u64 rx_ac[EDMA_AC_MAX];
 	u64 tx_ac[EDMA_AC_MAX];
 	u64 rx_flow_iad[EDMA_MAX_IAD_FLOW_STATS_SUPPORTED];
