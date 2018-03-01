@@ -1309,6 +1309,8 @@ static int edma_axi_probe(struct platform_device *pdev)
 
 	hw = &edma_cinfo->hw;
 
+	edma_cinfo->is_first_open_done = false;
+
 	/* Fill HW defaults */
 	hw->tx_intr_mask = EDMA_TX_IMR_NORMAL_MASK;
 	hw->rx_intr_mask = EDMA_RX_IMR_NORMAL_MASK;
@@ -1769,8 +1771,6 @@ static int edma_axi_probe(struct platform_device *pdev)
 	edma_write_reg(EDMA_REG_AXIW_CTRL_MAXWRSIZE,
 		       EDMA_AXIW_MAXWRSIZE_VALUE);
 
-	/* Enable All 16 tx and 8 rx irq mask */
-	edma_irq_enable(edma_cinfo);
 	edma_enable_tx_ctrl(&edma_cinfo->hw);
 	edma_enable_rx_ctrl(&edma_cinfo->hw);
 

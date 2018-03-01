@@ -2308,9 +2308,22 @@ int edma_open(struct net_device *netdev)
 {
 	struct edma_adapter *adapter = netdev_priv(netdev);
 	struct platform_device *pdev = adapter->edma_cinfo->pdev;
+	struct edma_common_info *edma_cinfo = adapter->edma_cinfo;
+
+	edma_initialise_rfs_flow_table(adapter);
+
+	/* We enable irq only in first edma_open call.
+	 * We do this to make sure we do not receive
+	 * packets before affinities are set in the
+	 * qca-edma script
+	 */
+	if (!edma_cinfo->is_first_open_done) {
+		/* Enable all 16 tx and 8 rx irq mask */
+		edma_irq_enable(edma_cinfo);
+		edma_cinfo->is_first_open_done = true;
+	}
 
 	netif_tx_start_all_queues(netdev);
-	edma_initialise_rfs_flow_table(adapter);
 	set_bit(__EDMA_UP, &adapter->state_flags);
 
 	/* if Link polling is enabled, in our case enabled for WAN, then
