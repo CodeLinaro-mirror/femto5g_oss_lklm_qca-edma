@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014 - 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2014 - 2019, The Linux Foundation. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -1523,7 +1523,7 @@ static int edma_axi_probe(struct platform_device *pdev)
 		idx_mac++;
 	}
 
-	/* Populate the adapter structure register the netdevice */
+	/* Populate the adapter structure */
 	for (i = 0; i < edma_cinfo->num_gmac; i++) {
 		int k, m;
 
@@ -1544,7 +1544,7 @@ static int edma_axi_probe(struct platform_device *pdev)
 			     (adapter[i]->tx_start_offset[j] + 2); k++) {
 				if (edma_fill_netdev(edma_cinfo, k, i, j)) {
 					pr_err("Netdev overflow Error\n");
-					goto err_register;
+					goto err_mdiobus_init_fail;
 				}
 			}
 		}
@@ -1594,15 +1594,6 @@ static int edma_axi_probe(struct platform_device *pdev)
 			*(edma_netdev[i]->dev_addr + 4),
 			*(edma_netdev[i]->dev_addr + 5));
 		}
-
-		err = register_netdev(edma_netdev[i]);
-		if (err)
-			goto err_register;
-
-		/* carrier off reporting is important to
-		 * ethtool even BEFORE open
-		 */
-		netif_carrier_off(edma_netdev[i]);
 
 		/* Allocate reverse irq cpu mapping structure for
 		* receive queues
@@ -1684,14 +1675,6 @@ static int edma_axi_probe(struct platform_device *pdev)
 		idx++;
 	}
 
-	edma_cinfo->edma_ctl_table_hdr = register_net_sysctl(&init_net,
-							     "net/edma",
-							     edma_table);
-	if (!edma_cinfo->edma_ctl_table_hdr) {
-		dev_err(&pdev->dev, "edma sysctl table hdr not registered\n");
-		goto err_unregister_sysctl_tbl;
-	}
-
 	/* Disable all 16 Tx and 8 rx irqs */
 	edma_irq_disable(edma_cinfo);
 
@@ -1702,7 +1685,7 @@ static int edma_axi_probe(struct platform_device *pdev)
 	}
 
 	/* populate per_core_info, do a napi_Add, request 16 TX irqs,
-	 * 8 RX irqs, do a napi enable
+	 * 8 RX irqs
 	 */
 	for (i = 0; i < CONFIG_NR_CPUS; i++) {
 		u8 rx_start;
@@ -1712,7 +1695,6 @@ static int edma_axi_probe(struct platform_device *pdev)
 		netif_napi_add(edma_netdev[0],
 			       &edma_cinfo->edma_percpu_info[i].napi,
 			       edma_poll, 64);
-		napi_enable(&edma_cinfo->edma_percpu_info[i].napi);
 		edma_cinfo->edma_percpu_info[i].tx_mask =
 			edma_tx_mask[edma_num_cores - 1][i];
 		edma_cinfo->edma_percpu_info[i].rx_mask = EDMA_RX_PER_CPU_MASK
@@ -1808,9 +1790,6 @@ static int edma_axi_probe(struct platform_device *pdev)
 	edma_write_reg(EDMA_REG_AXIW_CTRL_MAXWRSIZE,
 		       EDMA_AXIW_MAXWRSIZE_VALUE);
 
-	edma_enable_tx_ctrl(&edma_cinfo->hw);
-	edma_enable_rx_ctrl(&edma_cinfo->hw);
-
 	for (i = 0; i < edma_cinfo->num_gmac; i++) {
 		u32 port_id;
 		if (!(adapter[i]->poll_required)) {
@@ -1824,7 +1803,7 @@ static int edma_axi_probe(struct platform_device *pdev)
 			if (IS_ERR(adapter[i]->phydev)) {
 				dev_dbg(&pdev->dev, "PHY attach FAIL");
 				err = -EIO;
-				goto edma_phy_attach_fail;
+				goto err_phy_attach_fail;
 			} else {
 				adapter[i]->phydev->advertising |=
 					ADVERTISED_Pause |
@@ -1838,7 +1817,32 @@ static int edma_axi_probe(struct platform_device *pdev)
 				phy_dev_state[port_id - 1] = 1;
 			}
 		}
+
+		/* Register the netdev */
+		err = register_netdev(edma_netdev[i]);
+		if (err)
+			goto err_register;
+
+		/* carrier off reporting is important to
+		 * ethtool even BEFORE open
+		 */
+		netif_carrier_off(edma_netdev[i]);
 	}
+
+	edma_cinfo->edma_ctl_table_hdr = register_net_sysctl(&init_net,
+							     "net/edma",
+							     edma_table);
+	if (!edma_cinfo->edma_ctl_table_hdr) {
+		dev_err(&pdev->dev, "edma sysctl table hdr not registered\n");
+		goto err_unregister_sysctl_tbl;
+	}
+
+	/* Enable NAPI */
+	for (i = 0; i < CONFIG_NR_CPUS; i++) {
+		napi_enable(&edma_cinfo->edma_percpu_info[i].napi);
+	}
+	edma_enable_tx_ctrl(&edma_cinfo->hw);
+	edma_enable_rx_ctrl(&edma_cinfo->hw);
 
 	spin_lock_init(&edma_cinfo->stats_lock);
 
@@ -1858,7 +1862,11 @@ static int edma_axi_probe(struct platform_device *pdev)
 
 	return 0;
 
-edma_phy_attach_fail:
+err_unregister_sysctl_tbl:
+	for (i = 0; i < edma_cinfo->num_gmac; i++)
+		unregister_netdev(edma_netdev[i]);
+err_register:
+err_phy_attach_fail:
 	miibus = NULL;
 err_configure:
 #ifdef CONFIG_RFS_ACCEL
@@ -1869,14 +1877,8 @@ err_configure:
 #endif
 err_rmap_add_fail:
 	edma_free_irqs(adapter[0]);
-	for (i = 0; i < CONFIG_NR_CPUS; i++)
-		napi_disable(&edma_cinfo->edma_percpu_info[i].napi);
 err_reset:
-err_unregister_sysctl_tbl:
 err_rmap_alloc_fail:
-	for (i = 0; i < edma_cinfo->num_gmac; i++)
-		unregister_netdev(edma_netdev[i]);
-err_register:
 err_mdiobus_init_fail:
 	edma_free_rx_rings(edma_cinfo);
 err_rx_rinit:
