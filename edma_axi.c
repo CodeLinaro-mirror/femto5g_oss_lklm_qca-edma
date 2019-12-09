@@ -188,6 +188,7 @@ static u32 edma_rss_acl_queue_map __read_mostly = EDMA_DEFAULT_RSS_ACL_QUEUE_MAP
 static int edma_weight_assigned_to_q __read_mostly;
 static int edma_queue_to_virtual_q __read_mostly;
 static bool edma_enable_rstp  __read_mostly;
+static bool edma_enable_jumbo_multi_segment  __read_mostly;
 static int edma_athr_hdr_eth_type __read_mostly;
 
 static int page_mode;
@@ -936,6 +937,19 @@ static int edma_disable_rss_func(struct ctl_table *table, int write,
 	return ret;
 }
 
+static int edma_jumbo_multi_segment(struct ctl_table *table, int write,
+				   void __user *buffer, size_t *lenp,
+				   loff_t *ppos)
+{
+	int ret;
+
+	ret = proc_dointvec(table, write, buffer, lenp, ppos);
+	if (write)
+		edma_set_jumbo_multi_segment(edma_enable_jumbo_multi_segment);
+
+	return ret;
+}
+
 static int edma_rss_acl_queue_map_handler(struct ctl_table *table, int write,
 				   void __user *buffer, size_t *lenp,
 				   loff_t *ppos)
@@ -1230,6 +1244,13 @@ static struct ctl_table edma_table[] = {
 		.maxlen         = sizeof(int),
 		.mode           = 0644,
 		.proc_handler   = edma_rss_acl_queue_map_handler,
+	},
+	{
+		.procname       = "jumbo_multi_segment",
+		.data           = &edma_enable_jumbo_multi_segment,
+		.maxlen         = sizeof(int),
+		.mode           = 0644,
+		.proc_handler   = edma_jumbo_multi_segment,
 	},
 	{}
 };
