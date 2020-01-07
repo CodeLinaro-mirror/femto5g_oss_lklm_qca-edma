@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014 - 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2014 - 2020, The Linux Foundation. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -1379,11 +1379,11 @@ static int edma_axi_probe(struct platform_device *pdev)
 	}
 
 	if (of_property_read_bool(np, "qcom,tx-ring-count"))
-		of_property_read_u32(np, "qcom,tx-ring-count",
+		of_property_read_u16(np, "qcom,tx-ring-count",
 			&edma_cinfo->tx_ring_count);
 
 	if (of_property_read_bool(np, "qcom,rx-ring-count"))
-		of_property_read_u32(np, "qcom,rx-ring-count",
+		of_property_read_u16(np, "qcom,rx-ring-count",
 				     &edma_cinfo->rx_ring_count);
 
 	/* Set tx completion affinity map for the edma script */
