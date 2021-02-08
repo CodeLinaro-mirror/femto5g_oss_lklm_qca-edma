@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014 - 2018, 2020 The Linux Foundation. All rights reserved.
+ * Copyright (c) 2014 - 2018, 2020 - 2021, The Linux Foundation. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -1702,12 +1702,12 @@ netdev_tx_t edma_xmit(struct sk_buff *skb,
 		goto netdev_okay;
 	}
 
-	/* Update SW producer index */
-	edma_tx_update_hw_idx(edma_cinfo, skb, queue_id);
-
 	/* update tx statistics */
 	adapter->stats.tx_packets++;
 	adapter->stats.tx_bytes += skb->len;
+
+	/* Update SW producer index */
+	edma_tx_update_hw_idx(edma_cinfo, skb, queue_id);
 
 netdev_okay:
 	local_bh_enable();
